@@ -382,13 +382,19 @@ def answer_question(
             api_key=api_key.strip(),
             timeout=30.0,
         )
-        completion = client.chat.completions.create(
-            model=model.strip() or DEFAULT_NVIDIA_MODEL,
-            messages=_build_prompt(cleaned_question, retrieved),
-            temperature=0.1,
-            max_tokens=400,
-        )
-        reply = (completion.choices[0].message.content or "").strip()
+        reply = ""
+        # Reasoning-style models can spend a small token budget on hidden
+        # thinking and return empty content, so give them room and retry once.
+        for max_tokens in (1500, 3000):
+            completion = client.chat.completions.create(
+                model=model.strip() or DEFAULT_NVIDIA_MODEL,
+                messages=_build_prompt(cleaned_question, retrieved),
+                temperature=0.1,
+                max_tokens=max_tokens,
+            )
+            reply = (completion.choices[0].message.content or "").strip()
+            if reply:
+                break
         if not reply:
             reply = "The model returned an empty response. Please review the retrieved sources below."
 
